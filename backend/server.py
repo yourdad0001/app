@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,9 +6,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional
 import uuid
 from datetime import datetime
+import httpx
 
 
 ROOT_DIR = Path(__file__).parent
@@ -19,8 +20,11 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
+# Google API configuration
+GOOGLE_API_KEY = os.environ.get('GOOGLE_API_KEY')
+
 # Create the main app without a prefix
-app = FastAPI()
+app = FastAPI(title="3D Address Visualizer API", version="1.0.0")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -35,10 +39,27 @@ class StatusCheck(BaseModel):
 class StatusCheckCreate(BaseModel):
     client_name: str
 
-# Add your routes to the router instead of directly to app
+class GeocodeRequest(BaseModel):
+    address: str
+
+class GeocodeResponse(BaseModel):
+    latitude: float
+    longitude: float
+    formatted_address: str
+    success: bool
+    error: Optional[str] = None
+
+class ImageCaptureRecord(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    address: str
+    latitude: float
+    longitude: float
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+
+# Existing routes
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "3D Address Visualizer API"}
 
 @api_router.post("/status", response_model=StatusCheck)
 async def create_status_check(input: StatusCheckCreate):
@@ -51,6 +72,93 @@ async def create_status_check(input: StatusCheckCreate):
 async def get_status_checks():
     status_checks = await db.status_checks.find().to_list(1000)
     return [StatusCheck(**status_check) for status_check in status_checks]
+
+# New geocoding routes
+@api_router.post("/geocode", response_model=GeocodeResponse)
+async def geocode_address(request: GeocodeRequest):
+    """
+    Convert address to latitude/longitude coordinates using Google Geocoding API
+    """
+    if not GOOGLE_API_KEY:
+        raise HTTPException(status_code=500, detail="Google API key not configured")
+    
+    try:
+        # Google Geocoding API endpoint
+        url = "https://maps.googleapis.com/maps/api/geocode/json"
+        params = {
+            "address": request.address,
+            "key": GOOGLE_API_KEY,
+            "region": "uk"  # Bias results towards UK
+        }
+        
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+            
+        data = response.json()
+        
+        if data["status"] == "OK" and data["results"]:
+            result = data["results"][0]
+            location = result["geometry"]["location"]
+            
+            geocode_response = GeocodeResponse(
+                latitude=location["lat"],
+                longitude=location["lng"],
+                formatted_address=result["formatted_address"],
+                success=True
+            )
+            
+            # Store the geocoding result for analytics
+            record = ImageCaptureRecord(
+                address=request.address,
+                latitude=location["lat"],
+                longitude=location["lng"]
+            )
+            await db.geocode_history.insert_one(record.dict())
+            
+            return geocode_response
+            
+        elif data["status"] == "ZERO_RESULTS":
+            return GeocodeResponse(
+                latitude=0,
+                longitude=0,
+                formatted_address="",
+                success=False,
+                error="Address not found. Please check the address and try again."
+            )
+        else:
+            return GeocodeResponse(
+                latitude=0,
+                longitude=0,
+                formatted_address="",
+                success=False,
+                error=f"Geocoding failed: {data.get('status', 'Unknown error')}"
+            )
+            
+    except httpx.RequestError as e:
+        logger.error(f"Network error during geocoding: {e}")
+        raise HTTPException(status_code=500, detail="Network error connecting to geocoding service")
+    except Exception as e:
+        logger.error(f"Unexpected error during geocoding: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error during geocoding")
+
+@api_router.get("/geocode-history", response_model=List[ImageCaptureRecord])
+async def get_geocode_history():
+    """
+    Get history of geocoded addresses
+    """
+    history = await db.geocode_history.find().sort("timestamp", -1).limit(50).to_list(50)
+    return [ImageCaptureRecord(**record) for record in history]
+
+@api_router.get("/config")
+async def get_config():
+    """
+    Get configuration for frontend (API key for CesiumJS)
+    """
+    return {
+        "google_api_key": GOOGLE_API_KEY,
+        "has_api_key": bool(GOOGLE_API_KEY)
+    }
 
 # Include the router in the main app
 app.include_router(api_router)
