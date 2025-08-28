@@ -139,6 +139,102 @@ class AddressVisualizerAPITester:
         )
         return success
 
+    def test_coordinates_valid(self):
+        """Test coordinate processing with valid coordinates"""
+        test_coordinates = [
+            {"latitude": 51.50072919999999, "longitude": -0.1246254, "name": "Big Ben"},
+            {"latitude": 51.5055, "longitude": -0.0754, "name": "Tower Bridge"},
+            {"latitude": 51.5237719, "longitude": -0.1584975, "name": "Regent's Park"},
+            {"latitude": 0.0, "longitude": 0.0, "name": "Null Island"}
+        ]
+        
+        all_passed = True
+        for coord in test_coordinates:
+            success, response = self.run_test(
+                f"Coordinates: {coord['name']}", 
+                "POST", 
+                "coordinates", 
+                200,
+                data={"latitude": coord["latitude"], "longitude": coord["longitude"]},
+                timeout=15
+            )
+            
+            if success:
+                if (response.get('success') and 
+                    'latitude' in response and 
+                    'longitude' in response):
+                    print(f"   ✅ Coordinates processed successfully")
+                    print(f"   Coordinates: {response['latitude']}, {response['longitude']}")
+                    if response.get('formatted_address'):
+                        print(f"   Reverse geocoded: {response['formatted_address']}")
+                else:
+                    print(f"   ❌ Invalid coordinate response structure")
+                    self.failed_tests.append(f"Coordinates {coord['name']}: Invalid response structure")
+                    all_passed = False
+            else:
+                all_passed = False
+                
+        return all_passed
+
+    def test_coordinates_invalid(self):
+        """Test coordinate processing with invalid coordinates"""
+        invalid_coordinates = [
+            {"latitude": 91.0, "longitude": 0.0, "name": "Invalid Latitude > 90"},
+            {"latitude": -91.0, "longitude": 0.0, "name": "Invalid Latitude < -90"},
+            {"latitude": 0.0, "longitude": 181.0, "name": "Invalid Longitude > 180"},
+            {"latitude": 0.0, "longitude": -181.0, "name": "Invalid Longitude < -180"},
+        ]
+        
+        all_passed = True
+        for coord in invalid_coordinates:
+            success, response = self.run_test(
+                f"Invalid Coordinates: {coord['name']}", 
+                "POST", 
+                "coordinates", 
+                422,  # FastAPI validation error for invalid range
+                data={"latitude": coord["latitude"], "longitude": coord["longitude"]}
+            )
+            
+            if not success:
+                # If we get 200 instead of 422, check if the response indicates failure
+                success_alt, response_alt = self.run_test(
+                    f"Invalid Coordinates Alt: {coord['name']}", 
+                    "POST", 
+                    "coordinates", 
+                    200,
+                    data={"latitude": coord["latitude"], "longitude": coord["longitude"]}
+                )
+                
+                if success_alt and not response_alt.get('success'):
+                    print(f"   ✅ Properly handled invalid coordinates (returned success=False)")
+                    success = True
+                else:
+                    all_passed = False
+            
+        return all_passed
+
+    def test_coordinates_missing_fields(self):
+        """Test coordinate processing with missing fields"""
+        test_cases = [
+            {"data": {"latitude": 51.5}, "name": "Missing Longitude"},
+            {"data": {"longitude": -0.1}, "name": "Missing Latitude"},
+            {"data": {}, "name": "Missing Both Fields"}
+        ]
+        
+        all_passed = True
+        for case in test_cases:
+            success, response = self.run_test(
+                f"Coordinates {case['name']}", 
+                "POST", 
+                "coordinates", 
+                422,  # FastAPI validation error
+                data=case["data"]
+            )
+            if not success:
+                all_passed = False
+                
+        return all_passed
+
     def test_geocode_history(self):
         """Test geocode history endpoint"""
         return self.run_test("Geocode History", "GET", "geocode-history", 200)
