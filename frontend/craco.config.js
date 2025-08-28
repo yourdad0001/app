@@ -12,7 +12,6 @@ module.exports = {
   webpack: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
-      cesium: path.resolve(__dirname, 'node_modules/cesium/Build/Cesium/Cesium.js'),
     },
     plugins: {
       add: [
