@@ -149,6 +149,12 @@ function App() {
       return;
     }
 
+    // Check if container element is available
+    if (!cesiumContainerRef.current) {
+      setError('3D container not ready. Please try again.');
+      return;
+    }
+
     try {
       // Destroy existing viewer if it exists
       if (viewerRef.current) {
@@ -156,11 +162,22 @@ function App() {
         viewerRef.current = null;
       }
 
+      // Wait a bit to ensure DOM is ready
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      // Double-check container is still available after wait
+      if (!cesiumContainerRef.current) {
+        setError('3D container became unavailable during initialization');
+        return;
+      }
+
       // Set Cesium base URL for assets
       window.CESIUM_BASE_URL = '/cesium/';
 
       // Use a public Cesium Ion access token (this is a demo token, replace with your own for production)
       Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJlYWE1OWUxNy1mMWZiLTQzYjYtYTQ0OS1kMWFjYmFkNjc5YzciLCJpZCI6NTc3MzMsImlhdCI6MTYyMjU0NjM4M30.oWjBgGas3wXpOiv6u9J7nEfqYD8Bxta9ma7AAS45ioI';
+
+      console.log('Initializing Cesium viewer with container:', cesiumContainerRef.current);
 
       // Create new viewer with optimized settings
       const viewer = new Cesium.Viewer(cesiumContainerRef.current, {
