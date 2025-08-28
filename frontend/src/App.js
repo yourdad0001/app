@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import axios from 'axios';
-import * as Cesium from 'cesium/Build/Cesium/index.js';
+import * as Cesium from 'cesium';
 
 // Import Cesium CSS
 import 'cesium/Build/Cesium/Widgets/widgets.css';
