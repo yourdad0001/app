@@ -211,6 +211,9 @@ async def process_coordinates(request: CoordinateRequest):
             success=False,
             error="Internal server error processing coordinates"
         )
+
+@api_router.get("/geocode-history", response_model=List[ImageCaptureRecord])
+async def get_geocode_history():
     """
     Get history of geocoded addresses
     """
