@@ -271,9 +271,14 @@ def main():
     print("\n🗺️  Testing Geocoding with Valid Addresses...")
     tester.test_geocode_valid_addresses()
     
+    print("\n🎯 Testing NEW Coordinate Processing...")
+    tester.test_coordinates_valid()
+    
     print("\n❌ Testing Error Handling...")
     tester.test_geocode_invalid_address()
     tester.test_geocode_empty_address()
+    tester.test_coordinates_invalid()
+    tester.test_coordinates_missing_fields()
     
     print("\n📊 Testing Additional Endpoints...")
     tester.test_geocode_history()
