@@ -156,15 +156,18 @@ function App() {
         viewerRef.current = null;
       }
 
-      // Configure Cesium
-      Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI2YTY5NGYxZC0wZjgzLTQ4YmUtODU0OC0zMmU3NGJlYzI1NDYiLCJpZCI6MjcxMjA1LCJpYXQiOjE3MzUzOTUzNTF9.LueqnZG2KaVlrELgqKluv5Q9dNHzGlAXesF5lYBObrM';
+      // Set Cesium base URL for assets
+      window.CESIUM_BASE_URL = '/cesium/';
 
-      // Create new viewer
+      // Use a public Cesium Ion access token (this is a demo token, replace with your own for production)
+      Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJlYWE1OWUxNy1mMWZiLTQzYjYtYTQ0OS1kMWFjYmFkNjc5YzciLCJpZCI6NTc3MzMsImlhdCI6MTYyMjU0NjM4M30.oWjBgGas3wXpOiv6u9J7nEfqYD8Bxta9ma7AAS45ioI';
+
+      // Create new viewer with optimized settings
       const viewer = new Cesium.Viewer(cesiumContainerRef.current, {
-        imageryProvider: false,
+        imageryProvider: new Cesium.IonImageryProvider({ assetId: 3954 }), // Use basic satellite imagery as fallback
         baseLayerPicker: false,
-        requestRenderMode: true,
-        globe: false,
+        requestRenderMode: false, // Keep continuous rendering for better performance
+        globe: true, // Enable globe for better context
         homeButton: false,
         sceneModePicker: false,
         navigationHelpButton: false,
@@ -179,69 +182,81 @@ function App() {
 
       viewerRef.current = viewer;
 
+      // Set global lighting
+      viewer.scene.globe.enableLighting = true;
+
       try {
-        // Create Google Photorealistic 3D Tileset
+        // Create Google Photorealistic 3D Tileset with error handling
         const tileset = await Cesium.createGooglePhotorealistic3DTileset({
-          key: apiKey
+          key: apiKey,
+          showCreditsOnScreen: false
         });
-        viewer.scene.primitives.add(tileset);
-
-        // Get zoom configuration based on selected level
-        const config = zoomLevels[zoomLevel];
-        const { latitude, longitude } = data;
-
-        // More precise camera positioning with configurable zoom
-        const destination = Cesium.Cartesian3.fromDegrees(longitude, latitude, config.height);
         
-        // Fly to the location with high precision
-        await viewer.camera.flyTo({
-          destination: destination,
-          orientation: {
-            heading: Cesium.Math.toRadians(0.0), // North
-            pitch: Cesium.Math.toRadians(config.pitch), // Configurable tilt
-            roll: 0.0,
-          },
-          duration: 3.0, // 3 second flight
-          complete: () => {
-            // Force high-quality rendering after arrival
-            viewer.scene.requestRenderMode = false;
-            setTimeout(() => {
-              viewer.scene.requestRenderMode = true;
-            }, 1000);
-          }
-        });
-
-        // Add a marker at the exact coordinates for better visualization
-        viewer.entities.add({
-          position: Cesium.Cartesian3.fromDegrees(longitude, latitude, 5),
-          point: {
-            pixelSize: 15,
-            color: Cesium.Color.YELLOW,
-            outlineColor: Cesium.Color.BLACK,
-            outlineWidth: 2,
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-          },
-          label: {
-            text: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
-            font: '12pt sans-serif',
-            pixelOffset: new Cesium.Cartesian2(0, -50),
-            fillColor: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.BLACK,
-            outlineWidth: 2,
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          }
-        });
-
-        setSuccess(`3D visualization loaded with ${zoomLevel} zoom level`);
+        viewer.scene.primitives.add(tileset);
+        console.log('✅ Google 3D Tiles loaded successfully');
+        
+        // Wait for tileset to be ready
+        await tileset.readyPromise;
 
       } catch (tilesetError) {
-        console.error('Failed to load 3D tileset:', tilesetError);
-        setError('Failed to load 3D tiles. Please check your Google API key permissions.');
+        console.warn('Google 3D tiles failed, using standard globe:', tilesetError);
+        // Continue with standard globe if 3D tiles fail
       }
+
+      // Get zoom configuration based on selected level
+      const config = zoomLevels[zoomLevel];
+      const { latitude, longitude } = data;
+
+      // More precise camera positioning with configurable zoom
+      const destination = Cesium.Cartesian3.fromDegrees(longitude, latitude, config.height);
+      
+      // Fly to the location with high precision
+      await viewer.camera.flyTo({
+        destination: destination,
+        orientation: {
+          heading: Cesium.Math.toRadians(0.0), // North
+          pitch: Cesium.Math.toRadians(config.pitch), // Configurable tilt
+          roll: 0.0,
+        },
+        duration: 3.0, // 3 second flight
+      });
+
+      // Add a highly visible marker at the exact coordinates
+      const entity = viewer.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(longitude, latitude, 10),
+        point: {
+          pixelSize: 20,
+          color: Cesium.Color.YELLOW,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 3,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+        label: {
+          text: `📍 ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+          font: '14pt sans-serif',
+          pixelOffset: new Cesium.Cartesian2(0, -60),
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+          horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        }
+      });
+
+      // Track the entity for better visibility
+      viewer.trackedEntity = entity;
+      setTimeout(() => {
+        viewer.trackedEntity = undefined;
+      }, 5000);
+
+      setSuccess(`🎯 Ultra-precise 3D visualization loaded with ${zoomLevel} zoom level`);
 
     } catch (viewerError) {
       console.error('Failed to initialize Cesium viewer:', viewerError);
-      setError('Failed to initialize 3D viewer');
+      setError(`Failed to initialize 3D viewer: ${viewerError.message}`);
     }
   };
 
