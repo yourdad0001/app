@@ -40,7 +40,7 @@ class StatusCheckCreate(BaseModel):
     client_name: str
 
 class GeocodeRequest(BaseModel):
-    address: str
+    address: str = Field(..., min_length=1, description="Address to geocode (cannot be empty)")
 
 class GeocodeResponse(BaseModel):
     latitude: float
