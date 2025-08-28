@@ -10,12 +10,21 @@ const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
 function App() {
+  // Input states
+  const [inputMode, setInputMode] = useState('address'); // 'address' or 'coordinates'
   const [address, setAddress] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  
+  // App states
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [geocodeResult, setGeocodeResult] = useState(null);
+  const [locationData, setLocationData] = useState(null);
   const [apiKey, setApiKey] = useState('');
+  const [zoomLevel, setZoomLevel] = useState('medium'); // 'close', 'medium', 'far'
+  
+  // Cesium refs
   const cesiumContainerRef = useRef(null);
   const viewerRef = useRef(null);
 
