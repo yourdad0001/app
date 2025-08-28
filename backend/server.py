@@ -153,8 +153,64 @@ async def geocode_address(request: GeocodeRequest):
         logger.error(f"Unexpected error during geocoding: {e}")
         raise HTTPException(status_code=500, detail="Internal server error during geocoding")
 
-@api_router.get("/geocode-history", response_model=List[ImageCaptureRecord])
-async def get_geocode_history():
+@api_router.post("/coordinates", response_model=CoordinateResponse)
+async def process_coordinates(request: CoordinateRequest):
+    """
+    Process direct latitude/longitude coordinates and optionally reverse geocode
+    """
+    try:
+        # Validate coordinates are reasonable (basic sanity check)
+        if abs(request.latitude) > 90 or abs(request.longitude) > 180:
+            return CoordinateResponse(
+                latitude=request.latitude,
+                longitude=request.longitude,
+                success=False,
+                error="Invalid coordinates: Latitude must be between -90 and 90, longitude between -180 and 180"
+            )
+        
+        # Optional: Reverse geocode to get address (if API quota allows)
+        formatted_address = None
+        if GOOGLE_API_KEY:
+            try:
+                url = "https://maps.googleapis.com/maps/api/geocode/json"
+                params = {
+                    "latlng": f"{request.latitude},{request.longitude}",
+                    "key": GOOGLE_API_KEY
+                }
+                
+                async with httpx.AsyncClient() as client:
+                    response = await client.get(url, params=params, timeout=10.0)
+                    if response.status_code == 200:
+                        data = response.json()
+                        if data["status"] == "OK" and data["results"]:
+                            formatted_address = data["results"][0]["formatted_address"]
+            except Exception as e:
+                logger.warning(f"Reverse geocoding failed: {e}")
+                # Continue without address - not critical
+        
+        # Store the coordinate lookup for analytics
+        record = ImageCaptureRecord(
+            address=formatted_address or f"Coordinates: {request.latitude}, {request.longitude}",
+            latitude=request.latitude,
+            longitude=request.longitude
+        )
+        await db.geocode_history.insert_one(record.dict())
+        
+        return CoordinateResponse(
+            latitude=request.latitude,
+            longitude=request.longitude,
+            formatted_address=formatted_address,
+            success=True
+        )
+        
+    except Exception as e:
+        logger.error(f"Error processing coordinates: {e}")
+        return CoordinateResponse(
+            latitude=request.latitude,
+            longitude=request.longitude,
+            success=False,
+            error="Internal server error processing coordinates"
+        )
     """
     Get history of geocoded addresses
     """
