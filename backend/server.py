@@ -42,10 +42,21 @@ class StatusCheckCreate(BaseModel):
 class GeocodeRequest(BaseModel):
     address: str = Field(..., min_length=1, description="Address to geocode (cannot be empty)")
 
+class CoordinateRequest(BaseModel):
+    latitude: float = Field(..., ge=-90, le=90, description="Latitude between -90 and 90")
+    longitude: float = Field(..., ge=-180, le=180, description="Longitude between -180 and 180")
+
 class GeocodeResponse(BaseModel):
     latitude: float
     longitude: float
     formatted_address: str
+    success: bool
+    error: Optional[str] = None
+
+class CoordinateResponse(BaseModel):
+    latitude: float
+    longitude: float
+    formatted_address: Optional[str] = None
     success: bool
     error: Optional[str] = None
 
